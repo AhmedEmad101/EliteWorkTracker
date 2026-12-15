@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Path, State},
+    extract::{Multipart, Path, State},
     http::StatusCode,
     Json,
 };
@@ -12,6 +12,26 @@ use uuid::Uuid;
 
 use crate::auth::rbac::user_has_permission;
 use crate::modules::notifications::notify_direct_manager;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStatus {
+    Todo,
+    InProgress,
+    PendingReview,
+    Closed,
+}
+
+impl TaskStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            TaskStatus::Todo => "todo",
+            TaskStatus::InProgress => "in_progress",
+            TaskStatus::PendingReview => "pending_review",
+            TaskStatus::Closed => "closed",
+        }
+    }
+}
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct Task {
@@ -38,6 +58,34 @@ pub struct UpdateTaskInput {
     pub assignee_id: Option<i64>,
     pub title: Option<String>,
     pub status: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EvidenceJsonInput {
+    pub comment: Option<String>,
+    pub actor_user_id: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReviewDecisionInput {
+    pub decision: String, // "approve" | "reject"
+    pub comment: Option<String>,
+    pub actor_user_id: Option<i64>,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+pub struct TaskEvidenceRecord {
+    pub id: i64,
+    pub task_id: i64,
+    pub file_path: Option<String>,
+    pub comment: String,
+    pub review_status: String,
+}
+
+#[derive(FromRow)]
+struct TaskAssigneeRow {
+    title: String,
+    assignee_id: Option<i64>,
 }
 
 pub async fn repo_list_tasks(pool: &PgPool) -> Result<Vec<Task>, sqlx::Error> {
@@ -137,10 +185,20 @@ pub async fn create_task(
         input.project_id,
         input.assignee_id.or(input.actor_user_id),
         &input.title,
-        input.status.as_deref().unwrap_or("todo"),
+        input.status.as_deref().unwrap_or(TaskStatus::Todo.as_str()),
     )
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+    let _ = notify_direct_manager(
+        &pool,
+        task.assignee_id,
+        input.actor_user_id,
+        task.id,
+        "created",
+        &format!("New task assigned: \"{}\".", task.title),
+    )
+        .await;
 
     Ok((StatusCode::CREATED, Json(task)))
 }
@@ -183,7 +241,18 @@ pub async fn update_task(
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
     match updated {
-        Some(t) => Ok(Json(t)),
+        Some(t) => {
+            let _ = notify_direct_manager(
+                &pool,
+                t.assignee_id,
+                input.actor_user_id,
+                t.id,
+                "updated",
+                &format!("Task \"{}\" updated (status: {}).", t.title, t.status),
+            )
+                .await;
+            Ok(Json(t))
+        }
         None => Err((StatusCode::NOT_FOUND, "Task not found".into())),
     }
 }
@@ -201,127 +270,18 @@ pub async fn delete_task(
     }
     Ok(StatusCode::NO_CONTENT)
 }
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum TaskStatus {
-    Todo,
-    InProgress,
-    PendingReview,
-    Closed,
-}
 
-impl TaskStatus {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            TaskStatus::Todo => "todo",
-            TaskStatus::InProgress => "in_progress",
-            TaskStatus::PendingReview => "pending_review",
-            TaskStatus::Closed => "closed",
-        }
-    }
-}
-#[derive(Debug, Deserialize)]
-pub struct EvidenceJsonInput {
-    pub comment: Option<String>,
-    pub actor_user_id: Option<i64>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct ReviewDecisionInput {
-    pub decision: String, // "approve" | "reject"
-    pub comment: Option<String>,
-    pub actor_user_id: Option<i64>,
-}
-
-#[derive(Debug, Serialize, FromRow)]
-pub struct TaskEvidenceRecord {
-    pub id: i64,
-    pub task_id: i64,
-    pub file_path: Option<String>,
-    pub comment: String,
-    pub review_status: String,
-}
-
-pub async fn submit_task_evidence(
-    State(pool): State<PgPool>,
-    Path(task_id): Path<i64>,
-    multipart_or_json: Result<Multipart, axum::extract::rejection::MultipartRejection>,
-) -> Result<(StatusCode, Json<TaskEvidenceRecord>), (StatusCode, String)> {
-    let mut comment = String::new();
-    let mut actor_user_id: Option<i64> = None;
-    let mut saved_file_path: Option<String> = None;
-
-    match multipart_or_json {
-        Ok(mut multipart) => {
-            while let Some(field) = multipart
-                .next_field()
-                .await
-                .map_err(|e| (StatusCode::BAD_REQUEST, format!("Multipart error: {e}")))?
-            {
-                let name = field.name().unwrap_or("").to_string();
-                if name == "comment" {
-                    comment = field
-                        .text()
-                        .await
-                        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?
-                        .trim()
-                        .to_string();
-                } else if name == "actor_user_id" {
-                    let raw = field
-                        .text()
-                        .await
-                        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
-                    actor_user_id = raw.trim().parse::<i64>().ok();
-                } else if name == "file" {
-                    let orig_name = field.file_name().unwrap_or("evidence.bin").to_string();
-                    let bytes = field
-                        .bytes()
-                        .await
-                        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
-                    if !bytes.is_empty() {
-                        let upload_dir = PathBuf::from("public/uploads/evidence");
-                        fs::create_dir_all(&upload_dir)
-                            .await
-                            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-
-                        let safe_ext = orig_name
-                            .rsplit('.')
-                            .next()
-                            .filter(|ext| ext.len() <= 8 && ext.chars().all(|c| c.is_ascii_alphanumeric()))
-                            .unwrap_or("bin");
-                        let filename = format!("task_{task_id}_{}.{}", Uuid::new_v4(), safe_ext);
-                        let disk_path = upload_dir.join(&filename);
-
-                        let mut file = fs::File::create(&disk_path)
-                            .await
-                            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-                        file.write_all(&bytes)
-                            .await
-                            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-
-                        saved_file_path = Some(format!("/uploads/evidence/{filename}"));
-                    }
-                }
-            }
-        }
-        Err(_) => {
-            return Err((
-                StatusCode::BAD_REQUEST,
-                "Expected multipart/form-data for proof submission".into(),
-            ));
-        }
-    }
-
+async fn persist_evidence_and_notify(
+    pool: &PgPool,
+    task_id: i64,
+    actor_user_id: Option<i64>,
+    saved_file_path: Option<String>,
+    comment: String,
+) -> Result<TaskEvidenceRecord, (StatusCode, String)> {
     let mut tx = pool
         .begin()
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-
-    #[derive(FromRow)]
-    struct TaskAssigneeRow {
-        title: String,
-        assignee_id: Option<i64>,
-    }
 
     let task_opt: Option<TaskAssigneeRow> = sqlx::query_as::<_, TaskAssigneeRow>(
         "SELECT title, assignee_id FROM tasks WHERE id = $1",
@@ -350,8 +310,9 @@ pub async fn submit_task_evidence(
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
-    sqlx::query("UPDATE tasks SET status = 'pending_review', updated_at = NOW() WHERE id = $1")
+    sqlx::query("UPDATE tasks SET status = $2 WHERE id = $1")
         .bind(task_id)
+        .bind(TaskStatus::PendingReview.as_str())
         .execute(&mut *tx)
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
@@ -367,7 +328,7 @@ pub async fn submit_task_evidence(
     };
     let notify_target = task_row.assignee_id.or(actor_user_id);
     let _ = notify_direct_manager(
-        &pool,
+        pool,
         notify_target,
         actor_user_id,
         task_id,
@@ -376,93 +337,96 @@ pub async fn submit_task_evidence(
     )
         .await;
 
+    Ok(evidence)
+}
+
+pub async fn submit_task_evidence(
+    Path(task_id): Path<i64>,
+    State(pool): State<PgPool>,
+    mut multipart: Multipart,
+) -> Result<(StatusCode, Json<TaskEvidenceRecord>), (StatusCode, String)> {
+    let mut comment = String::new();
+    let mut actor_user_id: Option<i64> = None;
+    let mut saved_file_path: Option<String> = None;
+
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| (StatusCode::BAD_REQUEST, format!("Multipart error: {e}")))?
+    {
+        let name = field.name().unwrap_or("").to_string();
+        if name == "comment" {
+            comment = field
+                .text()
+                .await
+                .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?
+                .trim()
+                .to_string();
+        } else if name == "actor_user_id" {
+            let raw = field
+                .text()
+                .await
+                .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+            actor_user_id = raw.trim().parse::<i64>().ok();
+        } else if name == "file" {
+            let orig_name = field.file_name().unwrap_or("evidence.bin").to_string();
+            let bytes = field
+                .bytes()
+                .await
+                .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+            if !bytes.is_empty() {
+                let upload_dir = PathBuf::from("public/uploads/evidence");
+                fs::create_dir_all(&upload_dir)
+                    .await
+                    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+                let safe_ext = orig_name
+                    .rsplit('.')
+                    .next()
+                    .filter(|ext| ext.len() <= 8 && ext.chars().all(|c| c.is_ascii_alphanumeric()))
+                    .unwrap_or("bin");
+                let filename = format!("task_{task_id}_{}.{}", Uuid::new_v4(), safe_ext);
+                let disk_path = upload_dir.join(&filename);
+
+                let mut file = fs::File::create(&disk_path)
+                    .await
+                    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+                file.write_all(&bytes)
+                    .await
+                    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+
+                saved_file_path = Some(format!("/uploads/evidence/{filename}"));
+            }
+        }
+    }
+
+    let evidence =
+        persist_evidence_and_notify(&pool, task_id, actor_user_id, saved_file_path, comment).await?;
     Ok((StatusCode::CREATED, Json(evidence)))
 }
 
 pub async fn submit_task_evidence_json(
-    State(pool): State<PgPool>,
     Path(task_id): Path<i64>,
+    State(pool): State<PgPool>,
     Json(input): Json<EvidenceJsonInput>,
 ) -> Result<(StatusCode, Json<TaskEvidenceRecord>), (StatusCode, String)> {
     let comment = input.comment.unwrap_or_default().trim().to_string();
-
-    let mut tx = pool
-        .begin()
-        .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-
-    #[derive(FromRow)]
-    struct TaskAssigneeRow {
-        title: String,
-        assignee_id: Option<i64>,
-    }
-
-    let task_opt: Option<TaskAssigneeRow> = sqlx::query_as::<_, TaskAssigneeRow>(
-        "SELECT title, assignee_id FROM tasks WHERE id = $1",
-    )
-        .bind(task_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-
-    let Some(task_row) = task_opt else {
-        return Err((StatusCode::NOT_FOUND, "Task not found".into()));
-    };
-
-    let evidence = sqlx::query_as::<_, TaskEvidenceRecord>(
-        r#"
-        INSERT INTO task_evidence (task_id, submitted_by, file_path, comment, review_status)
-        VALUES ($1, $2, NULL, $3, 'pending')
-        RETURNING id, task_id, file_path, comment, review_status
-        "#,
-    )
-        .bind(task_id)
-        .bind(input.actor_user_id)
-        .bind(&comment)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-
-    sqlx::query("UPDATE tasks SET status = 'pending_review', updated_at = NOW() WHERE id = $1")
-        .bind(task_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-
-    tx.commit()
-        .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-
-    let msg = if comment.is_empty() {
-        format!("Proof submitted for task \"{}\".", task_row.title)
-    } else {
-        format!("Proof submitted for task \"{}\": {}", task_row.title, comment)
-    };
-    let notify_target = task_row.assignee_id.or(input.actor_user_id);
-    let _ = notify_direct_manager(
-        &pool,
-        notify_target,
-        input.actor_user_id,
-        task_id,
-        "proof_submitted",
-        &msg,
-    )
-        .await;
-
+    let evidence =
+        persist_evidence_and_notify(&pool, task_id, input.actor_user_id, None, comment).await?;
     Ok((StatusCode::CREATED, Json(evidence)))
 }
 
 pub async fn review_task_proof(
-    State(pool): State<PgPool>,
     Path(task_id): Path<i64>,
+    State(pool): State<PgPool>,
     Json(input): Json<ReviewDecisionInput>,
 ) -> Result<StatusCode, (StatusCode, String)> {
     let decision = input.decision.trim().to_lowercase();
     let comment = input.comment.unwrap_or_default().trim().to_string();
 
     let (next_status, ev_status, event_type) = match decision.as_str() {
-        "approve" | "approved" | "close" => ("closed", "approved", "approved"),
-        "reject" | "rejected" => ("in_progress", "rejected", "rejected"),
+        "approve" | "approved" | "close" => (TaskStatus::Closed.as_str(), "approved", "approved"),
+        "reject" | "rejected" => (TaskStatus::InProgress.as_str(), "rejected", "rejected"),
         _ => {
             return Err((
                 StatusCode::BAD_REQUEST,
@@ -476,14 +440,8 @@ pub async fn review_task_proof(
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
-    #[derive(FromRow)]
-    struct TaskInfo {
-        title: String,
-        assignee_id: Option<i64>,
-    }
-
-    let task_opt: Option<TaskInfo> =
-        sqlx::query_as::<_, TaskInfo>("SELECT title, assignee_id FROM tasks WHERE id = $1")
+    let task_opt: Option<TaskAssigneeRow> =
+        sqlx::query_as::<_, TaskAssigneeRow>("SELECT title, assignee_id FROM tasks WHERE id = $1")
             .bind(task_id)
             .fetch_optional(&mut *tx)
             .await
@@ -496,7 +454,7 @@ pub async fn review_task_proof(
     sqlx::query(
         r#"
         UPDATE tasks
-        SET status = $2, review_note = $3, updated_at = NOW()
+        SET status = $2, review_note = $3
         WHERE id = $1
         "#,
     )

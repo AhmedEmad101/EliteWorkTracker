@@ -219,11 +219,16 @@
                     <select id="task-project-select"></select>
                 </div>
                 <div>
+                    <label for="task-assignee-select" id="lbl-task-assignee">Assignee</label>
+                    <select id="task-assignee-select"></select>
+                </div>
+                <div>
                     <label for="task-status" id="lbl-task-status">Status</label>
                     <select id="task-status"></select>
                 </div>
             </div>
             <div class="form-actions">
+                <button id="self-assign-btn" class="btn-secondary btn-sm" type="button">Assign to Me</button>
                 <button id="cancel-task-btn" class="btn-secondary" type="button">Cancel</button>
                 <button class="btn-primary" type="submit" id="save-task-btn">Save Task</button>
             </div>
@@ -282,6 +287,7 @@
                     <th>ID</th>
                     <th id="th-task">Task</th>
                     <th id="th-project">Project</th>
+                    <th id="th-assignee">Assignee</th>
                     <th id="th-status">Status</th>
                     <th id="th-actions">Actions</th>
                 </tr>
@@ -299,6 +305,7 @@
     const PROJECTS_API = "/api/v1/projects";
     const TASKS_API = "/api/v1/tasks";
     const NOTIF_API = "/api/v1/notifications";
+    const USERS_API = "/api/v1/users";
 
     const i18n = window.EwtI18n;
     const { TaskStatus, ReviewDecision, getTaskStatusLabel, getTaskStatusClass } = window.EwtEnums;
@@ -310,7 +317,9 @@
     const taskIdInput = document.getElementById("task-id");
     const titleInput = document.getElementById("task-title");
     const taskProjectSelect = document.getElementById("task-project-select");
+    const assigneeSelect = document.getElementById("task-assignee-select");
     const statusSelect = document.getElementById("task-status");
+    const selfAssignBtn = document.getElementById("self-assign-btn");
 
     const workflowPanel = document.getElementById("workflow-panel");
     const proofForm = document.getElementById("proof-form");
@@ -329,6 +338,7 @@
 
     let projects = [];
     let tasks = [];
+    let teamUsers = [];
     let notifications = [];
 
     function showBanner(kind, text) {
@@ -356,6 +366,7 @@
     function getCurrentUserId() {
         const user = getStoredUser();
         if (user?.user_id) return Number(user.user_id);
+        if (user?.id) return Number(user.id);
         const token = localStorage.getItem("ewt_token") || "";
         const match = token.match(/^ewt_session_(\d+)_/);
         return match ? Number(match[1]) : null;
@@ -385,6 +396,54 @@
         statusFilter.value = currentFilterVal;
     }
 
+    function populateAssigneeDropdown(selectedAssigneeId = undefined) {
+        const currentUserId = getCurrentUserId();
+        const me = teamUsers.find((u) => Number(u.id) === Number(currentUserId));
+        const myEmployees = teamUsers.filter(
+            (u) => Number(u.id) !== Number(currentUserId) && Number(u.manager_id) === Number(currentUserId)
+        );
+        const otherUsers = teamUsers.filter(
+            (u) => Number(u.id) !== Number(currentUserId) && Number(u.manager_id) !== Number(currentUserId)
+        );
+
+        let html = `<option value="">${isAr() ? "غير مسند" : "Unassigned"}</option>`;
+        if (currentUserId) {
+            const selfLabel = me
+                ? `${me.name} (${isAr() ? "إسناد لنفسي" : "Self / Me"})`
+                : `${isAr() ? "إسناد لنفسي" : "Assign to Me"} (#${currentUserId})`;
+            html += `<option value="${currentUserId}">${escapeHtml(selfLabel)}</option>`;
+        }
+        for (const emp of myEmployees) {
+            html += `<option value="${emp.id}">${escapeHtml(`${emp.name} (${isAr() ? "موظف تابع لي" : "My Employee"})`)}</option>`;
+        }
+        for (const u of otherUsers) {
+            html += `<option value="${u.id}">${escapeHtml(`${u.name} (#${u.id})`)}</option>`;
+        }
+
+        assigneeSelect.innerHTML = html;
+
+        if (selectedAssigneeId !== undefined) {
+            assigneeSelect.value = selectedAssigneeId ? String(selectedAssigneeId) : "";
+        } else if (currentUserId && [...assigneeSelect.options].some((o) => o.value === String(currentUserId))) {
+            assigneeSelect.value = String(currentUserId);
+        } else {
+            assigneeSelect.value = "";
+        }
+
+        selfAssignBtn.style.display = currentUserId ? "inline-flex" : "none";
+        selfAssignBtn.textContent = isAr() ? "إسناد لنفسي" : "Assign to Me";
+    }
+
+    function getAssigneeLabel(assigneeId) {
+        if (!assigneeId) return `<span style="color:var(--muted);">${isAr() ? "غير مسند" : "Unassigned"}</span>`;
+        const u = teamUsers.find((item) => Number(item.id) === Number(assigneeId));
+        const meId = getCurrentUserId();
+        const suffix = meId && Number(assigneeId) === Number(meId)
+            ? ` (${isAr() ? "أنا" : "Me"})`
+            : "";
+        return escapeHtml(u ? `${u.name}${suffix}` : `User #${assigneeId}${suffix}`);
+    }
+
     function renderLocaleText() {
         const token = localStorage.getItem("ewt_token");
         const user = getStoredUser();
@@ -412,6 +471,7 @@
         document.getElementById("tasks-subtitle").textContent = isAr()
             ? "متابعة المهام، رفع إثبات الإنجاز، واعتماد أو رفض المدير المباشر."
             : "Task follow-up, completion proof submission & direct manager review.";
+        document.getElementById("lbl-task-assignee").textContent = isAr() ? "المسؤول عن التنفيذ" : "Assignee";
         document.getElementById("open-task-btn").textContent = i18n.t("newTask");
         document.getElementById("submit-proof-btn").textContent = i18n.t("submitProof");
         document.getElementById("approve-task-btn").textContent = i18n.t("approveClose");
@@ -419,10 +479,12 @@
         document.getElementById("notif-heading").textContent = i18n.t("notifications");
         document.getElementById("th-task").textContent = isAr() ? "المهمة" : "Task";
         document.getElementById("th-project").textContent = isAr() ? "المشروع" : "Project";
+        document.getElementById("th-assignee").textContent = isAr() ? "المسؤول" : "Assignee";
         document.getElementById("th-status").textContent = isAr() ? "الحالة" : "Status";
         document.getElementById("th-actions").textContent = isAr() ? "الإجراءات" : "Actions";
 
         populateStatusDropdowns();
+        populateAssigneeDropdown(assigneeSelect.value || undefined);
     }
 
     function syncProjects() {
@@ -490,6 +552,7 @@
             ${noteHtml}
           </td>
           <td>${escapeHtml(getProjectName(t.project_id))}</td>
+          <td>${getAssigneeLabel(t.assignee_id)}</td>
           <td><span class="status-badge ${badgeClass}">${escapeHtml(badgeText)}</span></td>
           <td>
             <div class="row-actions">
@@ -539,6 +602,17 @@
         }
     }
 
+    async function loadUsersForAssignee() {
+        try {
+            const res = await fetch(USERS_API, { headers: getHeaders() });
+            if (res.ok) {
+                teamUsers = await res.json();
+                populateAssigneeDropdown(assigneeSelect.value || undefined);
+                renderTasks();
+            }
+        } catch {}
+    }
+
     async function loadTasks() {
         const res = await fetch(TASKS_API, { headers: getHeaders() });
         if (!res.ok) {
@@ -568,6 +642,7 @@
             titleInput.value = task.title;
             taskProjectSelect.value = String(task.project_id);
             statusSelect.value = task.status || TaskStatus.TODO;
+            populateAssigneeDropdown(task.assignee_id ?? "");
         } else {
             taskFormHeading.textContent = isAr() ? "مهمة جديدة" : "New Task";
             taskIdInput.value = "";
@@ -576,6 +651,7 @@
             if (projectFilter.value !== "all") {
                 taskProjectSelect.value = projectFilter.value;
             }
+            populateAssigneeDropdown(undefined);
         }
         titleInput.focus();
     }
@@ -590,14 +666,27 @@
             `${isAr() ? "إثبات ومراجعة المهمة" : "Proof & Review — Task"} #${taskId}`;
     }
 
+    selfAssignBtn.addEventListener("click", () => {
+        const meId = getCurrentUserId();
+        if (!meId) return;
+        if (![...assigneeSelect.options].some((o) => o.value === String(meId))) {
+            populateAssigneeDropdown(meId);
+        } else {
+            assigneeSelect.value = String(meId);
+        }
+    });
+
     taskForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const id = taskIdInput.value ? Number(taskIdInput.value) : null;
         const actorId = getCurrentUserId();
+        const assigneeId = assigneeSelect.value ? Number(assigneeSelect.value) : null;
+
         const payload = {
             ...(actorId ? { actor_user_id: actorId } : {}),
             title: titleInput.value.trim(),
             project_id: Number(taskProjectSelect.value),
+            assignee_id: assigneeId,
             status: statusSelect.value || TaskStatus.TODO
         };
         if (!payload.title) return;
@@ -729,10 +818,11 @@
     });
 
     renderLocaleText();
-    loadProjects().then(loadTasks).then(loadNotifications);
+    Promise.all([loadProjects(), loadUsersForAssignee()]).then(() => {
+        loadTasks();
+        loadNotifications();
+    });
 </script>
-<script src="/i18n.js"></script>
-<script src="/enums.js"></script>
 <script src="/sidebar.js"></script>
 </body>
-</html>
+</html>T
