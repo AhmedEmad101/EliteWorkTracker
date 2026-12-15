@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Projects — EliteWorkTracker</title>
+    <style>
+        :root {
+            --bg: #0b1120;
+            --surface: #111827;
+            --surface-2: #1e293b;
+            --border: #283548;
+            --text: #f1f5f9;
+            --muted: #94a3b8;
+            --accent: #10b981;
+            --accent-hover: #059669;
+            --danger: #f87171;
+            --info: #38bdf8;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            min-height: 100vh;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background:
+                    radial-gradient(circle at 12% 10%, rgba(16, 185, 129, 0.1), transparent 40%),
+                    radial-gradient(circle at 88% 85%, rgba(56, 189, 248, 0.08), transparent 40%),
+                    var(--bg);
+            color: var(--text);
+        }
+
+        main { max-width: 1100px; margin: 0 auto; padding: 1.75rem 1.25rem 3rem; }
+
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            margin-bottom: 1.25rem;
+            flex-wrap: wrap;
+        }
+
+        .session-box { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+
+        .user-pill {
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: #a7f3d0;
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            padding: 0.35rem 0.75rem;
+            border-radius: 999px;
+        }
+
+        .user-pill.guest {
+            color: var(--muted);
+            background: var(--surface-2);
+            border-color: var(--border);
+        }
+
+        h1 { font-size: 1.5rem; }
+        h2 { font-size: 1.1rem; margin-bottom: 0.85rem; }
+        .subtitle { color: var(--muted); font-size: 0.88rem; margin-top: 0.2rem; }
+
+        button, a.btn {
+            font-family: inherit;
+            cursor: pointer;
+            border-radius: 8px;
+            font-weight: 600;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #052e16;
+            border: none;
+            padding: 0.55rem 1rem;
+            font-size: 0.88rem;
+        }
+        .btn-primary:hover { background: var(--accent-hover); color: #ecfdf5; }
+
+        .btn-secondary {
+            background: var(--surface-2);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 0.5rem 0.85rem;
+            font-size: 0.85rem;
+        }
+        .btn-secondary:hover { border-color: var(--accent); }
+
+        .btn-sm { padding: 0.34rem 0.65rem; font-size: 0.78rem; }
+
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 1.35rem;
+            margin-bottom: 1.35rem;
+            box-shadow: 0 14px 35px rgba(0, 0, 0, 0.3);
+        }
+
+        .form-panel { display: none; }
+        .form-panel.open { display: block; }
+
+        label { display: block; font-size: 0.82rem; color: #cbd5e1; margin-bottom: 0.35rem; }
+
+        input, textarea {
+            width: 100%;
+            padding: 0.62rem 0.75rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--text);
+            font-size: 0.9rem;
+            font-family: inherit;
+            margin-bottom: 0.85rem;
+        }
+
+        textarea { min-height: 78px; resize: vertical; }
+        input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+
+        .form-actions { display: flex; gap: 0.65rem; justify-content: flex-end; }
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .search-input { width: 240px; margin-bottom: 0; padding: 0.45rem 0.7rem; font-size: 0.85rem; }
+
+        .projects-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 0.9rem;
+        }
+
+        .project-card {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 0.75rem;
+            transition: border-color 0.15s ease;
+        }
+
+        .project-card:hover { border-color: var(--accent); }
+        .project-meta { font-size: 0.75rem; color: var(--muted); margin-bottom: 0.25rem; }
+        .project-title { font-weight: 700; font-size: 1rem; margin-bottom: 0.3rem; }
+        .project-desc { font-size: 0.83rem; color: var(--muted); line-height: 1.45; }
+
+        .banner {
+            padding: 0.7rem 0.9rem;
+            border-radius: 8px;
+            font-size: 0.84rem;
+            margin-bottom: 1rem;
+            display: none;
+        }
+        .banner.info { display: block; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35); color: #bae6fd; }
+        .banner.success { display: block; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); color: #a7f3d0; }
+        .banner.error { display: block; background: rgba(248, 113, 113, 0.12); border: 1px solid rgba(248, 113, 113, 0.35); color: #fecaca; }
+
+        .empty-state { text-align: center; color: var(--muted); padding: 1.75rem 1rem; font-size: 0.88rem; }
+    </style>
+</head>
+<body>
+<main>
+    <div class="top-bar">
+        <div>
+            <h1 id="greeting-title">Hi there</h1>
+            <p class="subtitle" id="page-subtitle">Projects &amp; Sites — create workstreams and jump into task follow-ups.</p>
+        </div>
+        <div class="session-box">
+            <span id="session-pill" class="user-pill guest">Guest</span>
+            <a id="login-link" class="btn btn-secondary btn-sm" href="/login">Sign In</a>
+            <button id="open-project-btn" class="btn-primary" type="button">+ New Project</button>
+        </div>
+    </div>
+
+    <div id="status-banner" class="banner" role="status"></div>
+
+    <section id="project-form-panel" class="panel form-panel">
+        <h2 id="form-heading">New Project</h2>
+        <form id="project-form">
+            <label for="project-title" id="lbl-title">Project / Site Title *</label>
+            <input id="project-title" type="text" required placeholder="e.g. Site B — Foundation & Rebar" />
+
+            <label for="project-desc" id="lbl-desc">Description</label>
+            <textarea id="project-desc" placeholder="Scope, location notes, and follow-up details..."></textarea>
+
+            <div class="form-actions">
+                <button id="cancel-project-btn" class="btn-secondary" type="button">Cancel</button>
+                <button class="btn-primary" type="submit" id="save-project-btn">Save Project</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="panel">
+        <div class="toolbar">
+            <h2 style="margin: 0;" id="list-heading">All Projects</h2>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                <input id="project-search" class="search-input" type="search" placeholder="Filter projects..." />
+                <button id="refresh-btn" class="btn-secondary btn-sm" type="button">Refresh</button>
+            </div>
+        </div>
+        <div id="projects-grid" class="projects-grid"></div>
+        <div id="projects-empty" class="empty-state" style="display: none;">No projects found.</div>
+    </section>
+</main>
+
+<script src="/i18n.js"></script>
+<script src="/enums.js"></script>
+<script>
+    const PROJECTS_API = "/api/v1/projects";
+    const i18n = window.EwtI18n;
+    const isAr = () => i18n.getLang() === "ar";
+
+    const projectPanel = document.getElementById("project-form-panel");
+    const projectForm = document.getElementById("project-form");
+    const projectsGrid = document.getElementById("projects-grid");
+    const projectsEmpty = document.getElementById("projects-empty");
+    const projectSearch = document.getElementById("project-search");
+    const banner = document.getElementById("status-banner");
+
+    let projects = [];
+
+    function showBanner(kind, text) {
+        banner.className = `banner ${kind}`;
+        banner.textContent = text;
+    }
+
+    function escapeHtml(str) {
+        return String(str ?? "")
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;");
+    }
+
+    function getStoredUser() {
+        try {
+            const raw = localStorage.getItem("ewt_user");
+            return raw ? JSON.parse(raw) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function getCurrentUserId() {
+        const user = getStoredUser();
+        if (user?.user_id) return Number(user.user_id);
+        const token = localStorage.getItem("ewt_token") || "";
+        const match = token.match(/^ewt_session_(\d+)_/);
+        return match ? Number(match[1]) : null;
+    }
+
+    function renderSessionHeader() {
+        const token = localStorage.getItem("ewt_token");
+        const user = getStoredUser();
+        const userId = getCurrentUserId();
+        const loggedIn = Boolean(token || user || userId);
+
+        const greetingEl = document.getElementById("greeting-title");
+        const pillEl = document.getElementById("session-pill");
+        const loginLink = document.getElementById("login-link");
+
+        if (loggedIn) {
+            const name = user?.name?.trim() || (userId ? `#${userId}` : "Member");
+            greetingEl.textContent = `${i18n.t("hi")} ${name}`;
+            pillEl.textContent = user?.email ? `${name} · ${user.email}` : name;
+            pillEl.classList.remove("guest");
+            loginLink.style.display = "none";
+        } else {
+            greetingEl.textContent = isAr() ? "مرحباً بك" : "Hi there";
+            pillEl.textContent = i18n.t("guest");
+            pillEl.classList.add("guest");
+            loginLink.style.display = "inline-flex";
+            loginLink.textContent = i18n.t("signIn");
+        }
+
+        document.getElementById("page-subtitle").textContent = isAr()
+            ? "إدارة المشاريع والمواقع والانتقال إلى متابعة المهام."
+            : "Manage projects & sites and jump into task follow-ups.";
+        document.getElementById("open-project-btn").textContent = i18n.t("newProject");
+        document.getElementById("form-heading").textContent = isAr() ? "مشروع جديد" : "New Project";
+        document.getElementById("lbl-title").textContent = isAr() ? "اسم المشروع / الموقع *" : "Project / Site Title *";
+        document.getElementById("lbl-desc").textContent = isAr() ? "الوصف" : "Description";
+        document.getElementById("save-project-btn").textContent = isAr() ? "حفظ المشروع" : "Save Project";
+        document.getElementById("cancel-project-btn").textContent = isAr() ? "إلغاء" : "Cancel";
+        document.getElementById("list-heading").textContent = isAr() ? "قائمة المشاريع" : "Projects";
+        document.getElementById("refresh-btn").textContent = isAr() ? "تحديث" : "Refresh";
+        projectSearch.placeholder = isAr() ? "بحث في المشاريع..." : "Filter projects...";
+    }
+
+    function getHeaders() {
+        const token = localStorage.getItem("ewt_token");
+        const headers = { "Content-Type": "application/json" };
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        return headers;
+    }
+
+    function renderProjects() {
+        const q = projectSearch.value.trim().toLowerCase();
+        const filtered = projects.filter((p) =>
+            !q ||
+            (p.title || "").toLowerCase().includes(q) ||
+            (p.description || "").toLowerCase().includes(q)
+        );
+
+        projectsGrid.innerHTML = "";
+        if (filtered.length === 0) {
+            projectsEmpty.style.display = "block";
+            return;
+        }
+        projectsEmpty.style.display = "none";
+
+        for (const p of filtered) {
+            const card = document.createElement("div");
+            card.className = "project-card";
+            card.innerHTML = `
+          <div>
+            <div class="project-meta">#${p.id} · ${isAr() ? "المالك" : "Owner"} #${p.owner_id ?? "-"}</div>
+            <div class="project-title">${escapeHtml(p.title)}</div>
+            <div class="project-desc">${escapeHtml(p.description || (isAr() ? "بدون وصف" : "No description"))}</div>
+          </div>
+          <div>
+            <a class="btn btn-secondary btn-sm" href="/tasks?project_id=${p.id}">
+              ${isAr() ? "فتح المهام ←" : "Open Tasks →"}
+            </a>
+          </div>
+        `;
+            projectsGrid.appendChild(card);
+        }
+    }
+
+    async function fetchProjects() {
+        const res = await fetch(PROJECTS_API, { headers: getHeaders() });
+        if (!res.ok) {
+            showBanner("error", `Failed to load projects (${res.status}): ${await res.text()}`);
+            return;
+        }
+        projects = await res.json();
+        renderProjects();
+    }
+
+    projectForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const userId = getCurrentUserId();
+        const payload = {
+            ...(userId ? { actor_user_id: userId } : {}),
+            title: document.getElementById("project-title").value.trim(),
+            description: document.getElementById("project-desc").value.trim()
+        };
+        if (!payload.title) return;
+
+        const res = await fetch(PROJECTS_API, {
+            method: "POST",
+            headers: getHeaders(),
+            body: JSON.stringify(payload)
+        });
+        const text = await res.text();
+        if (!res.ok) {
+            showBanner("error", `Create project failed (${res.status}): ${text}`);
+            return;
+        }
+
+        const created = JSON.parse(text);
+        projectPanel.classList.remove("open");
+        projectForm.reset();
+        showBanner("success", `Project #${created.id} saved.`);
+        await fetchProjects();
+    });
+
+    document.getElementById("open-project-btn").addEventListener("click", () => {
+        projectPanel.classList.add("open");
+        document.getElementById("project-title").focus();
+    });
+    document.getElementById("cancel-project-btn").addEventListener("click", () => {
+        projectPanel.classList.remove("open");
+        projectForm.reset();
+    });
+    document.getElementById("refresh-btn").addEventListener("click", fetchProjects);
+    projectSearch.addEventListener("input", renderProjects);
+
+    renderSessionHeader();
+    fetchProjects();
+</script>
+<script src="/i18n.js"></script>
+<script src="/enums.js"></script>
+<script src="/sidebar.js"></script>
+</body>
+</html>

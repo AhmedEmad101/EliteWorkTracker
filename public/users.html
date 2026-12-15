@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Team &amp; Hierarchy — EliteWorkTracker</title>
+    <style>
+        :root {
+            --bg: #0b1120;
+            --surface: #111827;
+            --surface-2: #1e293b;
+            --border: #283548;
+            --text: #f1f5f9;
+            --muted: #94a3b8;
+            --accent: #10b981;
+            --accent-hover: #059669;
+            --danger: #f87171;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            min-height: 100vh;
+            font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        header {
+            border-bottom: 1px solid var(--border);
+            background: var(--surface);
+            padding: 0.9rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .nav-links { display: flex; gap: 0.6rem; align-items: center; }
+
+        .btn {
+            font-family: inherit;
+            cursor: pointer;
+            border-radius: 8px;
+            font-weight: 600;
+            padding: 0.5rem 0.9rem;
+            font-size: 0.85rem;
+            text-decoration: none;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--text);
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .btn-sm {
+            padding: 0.32rem 0.65rem;
+            font-size: 0.78rem;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #052e16;
+            border: none;
+        }
+
+        .btn-primary:hover { background: var(--accent-hover); color: #ecfdf5; }
+
+        main { max-width: 1120px; margin: 0 auto; padding: 1.75rem 1.25rem 3rem; }
+
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 1.3rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .bulk-bar {
+            display: flex;
+            gap: 0.75rem;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-bottom: 1rem;
+        }
+
+        select {
+            padding: 0.52rem 0.75rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--text);
+            font-size: 0.88rem;
+            min-width: 220px;
+        }
+
+        .table-wrap { overflow-x: auto; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+
+        th, td {
+            text-align: left;
+            padding: 0.7rem;
+            border-bottom: 1px solid var(--border);
+            vertical-align: top;
+        }
+
+        th { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; }
+
+        .role-checks {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.55rem;
+            margin-bottom: 0.45rem;
+        }
+
+        .role-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            font-size: 0.78rem;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            padding: 0.18rem 0.5rem;
+            border-radius: 999px;
+            cursor: pointer;
+        }
+
+        .banner {
+            padding: 0.7rem 0.9rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            font-size: 0.85rem;
+            display: none;
+        }
+
+        .banner.ok { display: block; background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.4); color: #a7f3d0; }
+        .banner.err { display: block; background: rgba(248,113,113,0.14); border: 1px solid rgba(248,113,113,0.4); color: #fecaca; }
+    </style>
+</head>
+<body>
+<header>
+    <strong>EliteWorkTracker — Users &amp; Manager Hierarchy</strong>
+    <div class="nav-links">
+        <a class="btn" href="/">Projects &amp; Tasks</a>
+        <a class="btn" href="/roles">Roles &amp; Permissions</a>
+        <a class="btn" href="/login">Login</a>
+    </div>
+</header>
+
+<main>
+    <div id="banner" class="banner"></div>
+
+    <section class="panel">
+        <h2 style="font-size: 1.1rem; margin-bottom: 0.75rem;">Bulk Assign Manager</h2>
+        <div class="bulk-bar">
+            <select id="manager-select">
+                <option value="">-- Unassign Manager (Top-Level) --</option>
+            </select>
+            <button id="apply-bulk-btn" class="btn btn-primary" type="button">Apply to Selected Users</button>
+            <span id="selected-count" style="color: var(--muted); font-size: 0.85rem;">0 selected</span>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th><input id="select-all" type="checkbox" /></th>
+                    <th>ID</th>
+                    <th>User</th>
+                    <th>Roles &amp; Assignment</th>
+                    <th>Reports To (Manager)</th>
+                </tr>
+                </thead>
+                <tbody id="users-tbody"></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<script>
+    const tbody = document.getElementById("users-tbody");
+    const managerSelect = document.getElementById("manager-select");
+    const selectAll = document.getElementById("select-all");
+    const selectedCount = document.getElementById("selected-count");
+    const banner = document.getElementById("banner");
+
+    let users = [];
+    let availableRoles = [];
+
+    function showBanner(kind, msg) {
+        banner.className = `banner ${kind}`;
+        banner.textContent = msg;
+    }
+
+    function getHeaders() {
+        const token = localStorage.getItem("ewt_token");
+        const h = { "Content-Type": "application/json" };
+        if (token) h["Authorization"] = `Bearer ${token}`;
+        return h;
+    }
+
+    function updateSelectedCount() {
+        const count = document.querySelectorAll(".row-check:checked").length;
+        selectedCount.textContent = `${count} selected`;
+    }
+
+    function populateManagerOptions() {
+        const current = managerSelect.value;
+        managerSelect.innerHTML = `<option value="">-- Unassign Manager (Top-Level) --</option>`;
+        for (const u of users) {
+            const opt = document.createElement("option");
+            opt.value = String(u.id);
+            opt.textContent = `${u.name} (#${u.id})`;
+            managerSelect.appendChild(opt);
+        }
+        if ([...managerSelect.options].some((o) => o.value === current)) {
+            managerSelect.value = current;
+        }
+    }
+
+    function renderUsers() {
+        tbody.innerHTML = "";
+        for (const u of users) {
+            const userRoleSet = new Set(u.roles || []);
+            const roleChoices = availableRoles.length > 0
+                ? availableRoles.map((r) => r.name)
+                : [...new Set(["super_admin", "admin", "manager", "engineer", ...(u.roles || [])])];
+
+            const checksHtml = roleChoices
+                .map((roleName) => {
+                    const checked = userRoleSet.has(roleName) ? "checked" : "";
+                    return `
+              <label class="role-chip">
+                <input type="checkbox" class="user-role-check" data-user-id="${u.id}" value="${roleName}" ${checked} />
+                <span>${roleName}</span>
+              </label>
+            `;
+                })
+                .join("");
+
+            const mgrText = u.manager_id
+                ? `${u.manager_name || "User"} (#${u.manager_id})`
+                : `<span style="color:var(--muted)">None</span>`;
+
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+          <td><input class="row-check" type="checkbox" value="${u.id}" /></td>
+          <td>#${u.id}</td>
+          <td>
+            <strong>${u.name}</strong>
+            <div style="color:var(--muted);font-size:0.8rem;">${u.email}</div>
+          </td>
+          <td>
+            <div class="role-checks">${checksHtml}</div>
+            <button class="btn btn-sm save-roles-btn" type="button" data-user-id="${u.id}">Save Roles</button>
+          </td>
+          <td>${mgrText}</td>
+        `;
+            tbody.appendChild(tr);
+        }
+
+        document.querySelectorAll(".row-check").forEach((cb) => cb.addEventListener("change", updateSelectedCount));
+        document.querySelectorAll(".save-roles-btn").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                const userId = Number(btn.dataset.userId);
+                const roleNames = [...document.querySelectorAll(`.user-role-check[data-user-id="${userId}"]:checked`)]
+                    .map((cb) => cb.value);
+                await saveUserRoles(userId, roleNames);
+            });
+        });
+
+        selectAll.checked = false;
+        updateSelectedCount();
+    }
+
+    async function loadRoles() {
+        try {
+            const res = await fetch("/api/v1/roles", { headers: getHeaders() });
+            if (res.ok) {
+                availableRoles = await res.json();
+            }
+        } catch {
+            // Fallback to default roles if /api/v1/roles isn't wired yet
+        }
+    }
+
+    async function loadUsers() {
+        const res = await fetch("/api/v1/users", { headers: getHeaders() });
+        if (!res.ok) {
+            showBanner("err", `Failed to load users (${res.status}): ${await res.text()}`);
+            return;
+        }
+        users = await res.json();
+        populateManagerOptions();
+        renderUsers();
+    }
+
+    selectAll.addEventListener("change", () => {
+        document.querySelectorAll(".row-check").forEach((cb) => { cb.checked = selectAll.checked; });
+        updateSelectedCount();
+    });
+
+    document.getElementById("apply-bulk-btn").addEventListener("click", async () => {
+        const userIds = [...document.querySelectorAll(".row-check:checked")].map((cb) => Number(cb.value));
+        if (userIds.length === 0) {
+            showBanner("err", "Select at least one user first.");
+            return;
+        }
+        const managerId = managerSelect.value ? Number(managerSelect.value) : null;
+
+        const res = await fetch("/api/v1/users/bulk-manager", {
+            method: "POST",
+            headers: getHeaders(),
+            body: JSON.stringify({ user_ids: userIds, manager_id: managerId })
+        });
+
+        const text = await res.text();
+        if (!res.ok) {
+            showBanner("err", `Bulk assign failed (${res.status}): ${text}`);
+            return;
+        }
+
+        const data = JSON.parse(text);
+        showBanner("ok", `Updated manager for ${data.updated_count} user(s).`);
+        await loadUsers();
+    });
+
+    async function saveUserRoles(userId, roleNames) {
+        const res = await fetch(`/api/v1/users/${userId}/roles`, {
+            method: "PUT",
+            headers: getHeaders(),
+            body: JSON.stringify({ roles: roleNames })
+        });
+        const text = await res.text();
+        if (!res.ok) {
+            showBanner("err", `Role update failed (${res.status}): ${text}`);
+            return;
+        }
+        showBanner("ok", `Updated roles for user #${userId}.`);
+        await loadUsers();
+    }
+
+    loadRoles().then(loadUsers);
+</script>
+<script src="/sidebar.js"></script>
+</body>
+</html>

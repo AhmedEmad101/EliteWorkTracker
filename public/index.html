@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Workspace — EliteWorkTracker</title>
+    <style>
+        :root {
+            --bg: #0b1120;
+            --surface: #111827;
+            --surface-2: #1e293b;
+            --border: #283548;
+            --text: #f1f5f9;
+            --muted: #94a3b8;
+            --accent: #10b981;
+            --accent-hover: #059669;
+            --danger: #f87171;
+            --info: #38bdf8;
+            --warn: #fbbf24;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            min-height: 100vh;
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background:
+                    radial-gradient(circle at 12% 10%, rgba(16, 185, 129, 0.1), transparent 40%),
+                    radial-gradient(circle at 88% 85%, rgba(56, 189, 248, 0.08), transparent 40%),
+                    var(--bg);
+            color: var(--text);
+        }
+
+        .user-pill {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #a7f3d0;
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            padding: 0.38rem 0.78rem;
+            border-radius: 999px;
+        }
+
+        .user-pill.guest {
+            color: var(--muted);
+            background: var(--surface-2);
+            border-color: var(--border);
+        }
+
+        button {
+            font-family: inherit;
+            cursor: pointer;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #052e16;
+            border: none;
+            padding: 0.55rem 1rem;
+            font-size: 0.88rem;
+        }
+
+        .btn-primary:hover {
+            background: var(--accent-hover);
+            color: #ecfdf5;
+        }
+
+        .btn-secondary {
+            background: var(--surface-2);
+            color: var(--text);
+            border: 1px solid var(--border);
+            padding: 0.5rem 0.85rem;
+            font-size: 0.85rem;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .btn-secondary:hover {
+            border-color: var(--accent);
+        }
+
+        .btn-sm {
+            padding: 0.32rem 0.6rem;
+            font-size: 0.78rem;
+        }
+
+        .btn-danger {
+            background: rgba(248, 113, 113, 0.14);
+            color: #fecaca;
+            border: 1px solid rgba(248, 113, 113, 0.35);
+        }
+
+        .btn-danger:hover {
+            background: rgba(248, 113, 113, 0.25);
+        }
+
+        main {
+            max-width: 1080px;
+            margin: 0 auto;
+            padding: 1.75rem 1.25rem 3rem;
+        }
+
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            margin-bottom: 1.25rem;
+            flex-wrap: wrap;
+        }
+
+        .session-controls {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            flex-wrap: wrap;
+        }
+
+        .top-buttons {
+            display: flex;
+            gap: 0.65rem;
+            flex-wrap: wrap;
+        }
+
+        h1 {
+            font-size: 1.5rem;
+        }
+
+        h2 {
+            font-size: 1.1rem;
+            margin-bottom: 0.9rem;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 0.88rem;
+            margin-top: 0.2rem;
+        }
+
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 1.35rem;
+            margin-bottom: 1.35rem;
+            box-shadow: 0 14px 35px rgba(0, 0, 0, 0.3);
+        }
+
+        .form-panel {
+            display: none;
+        }
+
+        .form-panel.open {
+            display: block;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 0.9rem;
+            margin-bottom: 1rem;
+        }
+
+        label {
+            display: block;
+            font-size: 0.82rem;
+            color: #cbd5e1;
+            margin-bottom: 0.35rem;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 0.62rem 0.75rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--text);
+            font-size: 0.9rem;
+            font-family: inherit;
+        }
+
+        textarea {
+            min-height: 76px;
+            resize: vertical;
+            margin-bottom: 1rem;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .form-actions {
+            display: flex;
+            gap: 0.65rem;
+            justify-content: flex-end;
+        }
+
+        .projects-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+            gap: 0.85rem;
+        }
+
+        .project-card {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 0.9rem 1rem;
+            cursor: pointer;
+            transition: border-color 0.15s ease, transform 0.15s ease;
+        }
+
+        .project-card:hover {
+            border-color: var(--accent);
+        }
+
+        .project-card.selected {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.45);
+        }
+
+        .project-meta {
+            font-size: 0.75rem;
+            color: var(--muted);
+            margin-bottom: 0.25rem;
+        }
+
+        .project-title {
+            font-weight: 700;
+            font-size: 0.96rem;
+            margin-bottom: 0.3rem;
+        }
+
+        .project-desc {
+            font-size: 0.82rem;
+            color: var(--muted);
+            line-height: 1.4;
+        }
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .filters {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .filter-input {
+            width: 220px;
+            padding: 0.45rem 0.7rem;
+            font-size: 0.85rem;
+        }
+
+        .filter-select {
+            width: 165px;
+            padding: 0.45rem 0.7rem;
+            font-size: 0.85rem;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+        }
+
+        th, td {
+            text-align: left;
+            padding: 0.75rem 0.7rem;
+            border-bottom: 1px solid var(--border);
+            vertical-align: top;
+        }
+
+        th {
+            color: var(--muted);
+            font-size: 0.76rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 0.2rem 0.55rem;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .st-todo { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+        .st-in_progress { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+        .st-done { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+
+        .row-actions {
+            display: flex;
+            gap: 0.4rem;
+            white-space: nowrap;
+        }
+
+        .banner {
+            padding: 0.7rem 0.9rem;
+            border-radius: 8px;
+            font-size: 0.84rem;
+            margin-bottom: 1rem;
+            display: none;
+        }
+
+        .banner.info {
+            display: block;
+            background: rgba(56, 189, 248, 0.12);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: #bae6fd;
+        }
+
+        .banner.success {
+            display: block;
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            color: #a7f3d0;
+        }
+
+        .banner.error {
+            display: block;
+            background: rgba(248, 113, 113, 0.12);
+            border: 1px solid rgba(248, 113, 113, 0.35);
+            color: #fecaca;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: var(--muted);
+            padding: 1.75rem 1rem;
+            font-size: 0.88rem;
+        }
+    </style>
+</head>
+<body>
+<main>
+    <div class="top-bar">
+        <div>
+            <h1 id="greeting-heading">Hi there</h1>
+            <p class="subtitle">Projects &amp; Tasks Workspace — backed by PostgreSQL via Axum &amp; SQLx.</p>
+        </div>
+        <div class="session-controls">
+            <span id="session-pill" class="user-pill guest">Guest</span>
+            <a id="login-link" class="btn-secondary" href="/login">Login</a>
+            <button id="logout-btn" class="btn-secondary btn-sm" type="button" style="display: none;">Sign Out</button>
+            <div class="top-buttons">
+                <button id="open-project-btn" class="btn-secondary" type="button">+ Create Project</button>
+                <button id="open-task-btn" class="btn-primary" type="button">+ Create Task</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="status-banner" class="banner" role="status"></div>
+
+    <!-- Create Project Form (no manual user ID input) -->
+    <section id="project-form-panel" class="panel form-panel" aria-labelledby="project-form-heading">
+        <h2 id="project-form-heading">New Project</h2>
+        <form id="project-form">
+            <div class="form-grid">
+                <div>
+                    <label for="project-title">Project Title *</label>
+                    <input id="project-title" type="text" placeholder="Q1 Site Follow-Up" required />
+                </div>
+            </div>
+            <div>
+                <label for="project-desc">Description</label>
+                <textarea id="project-desc" placeholder="Project scope, site notes, and milestones..."></textarea>
+            </div>
+            <div class="form-actions">
+                <button id="cancel-project-btn" class="btn-secondary" type="button">Cancel</button>
+                <button class="btn-primary" type="submit">Save Project</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Create / Edit Task Form -->
+    <section id="task-form-panel" class="panel form-panel" aria-labelledby="task-form-heading">
+        <h2 id="task-form-heading">New Task</h2>
+        <form id="task-form">
+            <input type="hidden" id="task-id" />
+            <div class="form-grid">
+                <div>
+                    <label for="task-title">Title *</label>
+                    <input id="task-title" type="text" placeholder="Inspect foundation rebar alignment" required />
+                </div>
+                <div>
+                    <label for="task-project-select">Project</label>
+                    <select id="task-project-select"></select>
+                </div>
+                <div>
+                    <label for="task-status">Status</label>
+                    <select id="task-status">
+                        <option value="todo">To Do</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="done">Done</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button id="cancel-task-btn" class="btn-secondary" type="button">Cancel</button>
+                <button id="save-task-btn" class="btn-primary" type="submit">Save Task</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Projects Listing -->
+    <section class="panel" aria-labelledby="projects-heading">
+        <div class="toolbar">
+            <h2 id="projects-heading" style="margin: 0;">Projects</h2>
+            <button id="refresh-projects-btn" class="btn-secondary btn-sm" type="button">Refresh Projects</button>
+        </div>
+        <div id="projects-grid" class="projects-grid"></div>
+        <div id="projects-empty" class="empty-state" style="display: none;">
+            No projects in database yet. Click "+ Create Project" to create your first project.
+        </div>
+    </section>
+
+    <!-- Tasks Listing & CRUD -->
+    <section class="panel" aria-labelledby="tasks-heading">
+        <div class="toolbar">
+            <div class="filters">
+                <input id="search-input" class="filter-input" type="search" placeholder="Search tasks..." />
+                <select id="project-filter" class="filter-select">
+                    <option value="all">All Projects</option>
+                </select>
+                <select id="status-filter" class="filter-select">
+                    <option value="all">All Statuses</option>
+                    <option value="todo">To Do</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="done">Done</option>
+                </select>
+            </div>
+            <button id="refresh-tasks-btn" class="btn-secondary btn-sm" type="button">Refresh Tasks</button>
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Task</th>
+                    <th>Project</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+                </thead>
+                <tbody id="tasks-tbody"></tbody>
+            </table>
+        </div>
+        <div id="tasks-empty" class="empty-state" style="display: none;">
+            No tasks found. Click "+ Create Task" to add one.
+        </div>
+    </section>
+</main>
+
+<script>
+    const PROJECTS_API = "/api/v1/projects";
+    const TASKS_API = "/api/v1/tasks";
+
+    const greetingHeading = document.getElementById("greeting-heading");
+    const sessionPill = document.getElementById("session-pill");
+    const loginLink = document.getElementById("login-link");
+    const logoutBtn = document.getElementById("logout-btn");
+
+    const projectPanel = document.getElementById("project-form-panel");
+    const projectForm = document.getElementById("project-form");
+    const projectsGrid = document.getElementById("projects-grid");
+    const projectsEmpty = document.getElementById("projects-empty");
+    const projectFilter = document.getElementById("project-filter");
+    const taskProjectSelect = document.getElementById("task-project-select");
+
+    const taskPanel = document.getElementById("task-form-panel");
+    const taskFormHeading = document.getElementById("task-form-heading");
+    const taskForm = document.getElementById("task-form");
+    const taskIdInput = document.getElementById("task-id");
+    const titleInput = document.getElementById("task-title");
+    const statusInput = document.getElementById("task-status");
+
+    const tbody = document.getElementById("tasks-tbody");
+    const tasksEmpty = document.getElementById("tasks-empty");
+    const banner = document.getElementById("status-banner");
+    const searchInput = document.getElementById("search-input");
+    const statusFilter = document.getElementById("status-filter");
+
+    let projects = [];
+    let tasks = [];
+
+    function showBanner(kind, text) {
+        banner.className = `banner ${kind}`;
+        banner.textContent = text;
+    }
+
+    function escapeHtml(str) {
+        return String(str ?? "")
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;");
+    }
+
+    function getStoredUser() {
+        try {
+            const raw = localStorage.getItem("ewt_user");
+            return raw ? JSON.parse(raw) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function getCurrentUserId() {
+        const user = getStoredUser();
+        if (user?.user_id) return Number(user.user_id);
+        const token = localStorage.getItem("ewt_token") || "";
+        const match = token.match(/^ewt_session_(\d+)_/);
+        return match ? Number(match[1]) : null;
+    }
+
+    function renderSessionUi() {
+        const token = localStorage.getItem("ewt_token");
+        const user = getStoredUser();
+        const userId = getCurrentUserId();
+        const isLoggedIn = Boolean(token || user || userId);
+
+        if (isLoggedIn) {
+            const displayName = user?.name?.trim() || (userId ? `User #${userId}` : "Member");
+            greetingHeading.textContent = `Hi ${displayName}`;
+            sessionPill.textContent = user?.email ? `${displayName} · ${user.email}` : displayName;
+            sessionPill.classList.remove("guest");
+            loginLink.style.display = "none";
+            logoutBtn.style.display = "inline-flex";
+        } else {
+            greetingHeading.textContent = "Hi there";
+            sessionPill.textContent = "Guest";
+            sessionPill.classList.add("guest");
+            loginLink.style.display = "inline-flex";
+            logoutBtn.style.display = "none";
+        }
+    }
+
+    function getAuthHeaders() {
+        const token = localStorage.getItem("ewt_token");
+        const headers = { "Content-Type": "application/json" };
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        return headers;
+    }
+
+    function getProjectName(projectId) {
+        const found = projects.find((p) => Number(p.id) === Number(projectId));
+        return found ? `#${found.id} — ${found.title}` : `Project #${projectId}`;
+    }
+
+    function syncProjectSelectors() {
+        const currentFilter = projectFilter.value;
+        projectFilter.innerHTML = `<option value="all">All Projects</option>`;
+        taskProjectSelect.innerHTML = "";
+
+        if (projects.length === 0) {
+            const opt = document.createElement("option");
+            opt.value = "1";
+            opt.textContent = "Project #1 (default)";
+            taskProjectSelect.appendChild(opt);
+        } else {
+            for (const p of projects) {
+                const filterOpt = document.createElement("option");
+                filterOpt.value = String(p.id);
+                filterOpt.textContent = `#${p.id} — ${p.title}`;
+                projectFilter.appendChild(filterOpt);
+
+                const formOpt = document.createElement("option");
+                formOpt.value = String(p.id);
+                formOpt.textContent = `#${p.id} — ${p.title}`;
+                taskProjectSelect.appendChild(formOpt);
+            }
+        }
+
+        if ([...projectFilter.options].some((o) => o.value === currentFilter)) {
+            projectFilter.value = currentFilter;
+        }
+    }
+
+    function renderProjects() {
+        projectsGrid.innerHTML = "";
+        if (projects.length === 0) {
+            projectsEmpty.style.display = "block";
+            return;
+        }
+        projectsEmpty.style.display = "none";
+
+        const selectedFilter = projectFilter.value;
+        for (const p of projects) {
+            const card = document.createElement("div");
+            card.className = `project-card${selectedFilter === String(p.id) ? " selected" : ""}`;
+            card.innerHTML = `
+          <div class="project-meta">Project #${p.id} · Owner #${p.owner_id ?? 1}</div>
+          <div class="project-title">${escapeHtml(p.title)}</div>
+          <div class="project-desc">${escapeHtml(p.description || "No description")}</div>
+        `;
+            card.addEventListener("click", () => {
+                projectFilter.value = projectFilter.value === String(p.id) ? "all" : String(p.id);
+                renderProjects();
+                renderTasks();
+            });
+            projectsGrid.appendChild(card);
+        }
+    }
+
+    function renderTasks() {
+        const q = searchInput.value.trim().toLowerCase();
+        const st = statusFilter.value;
+        const proj = projectFilter.value;
+
+        const filtered = tasks.filter((t) => {
+            const matchesStatus = st === "all" || t.status === st;
+            const matchesProject = proj === "all" || String(t.project_id) === proj;
+            const matchesQuery = !q || (t.title || "").toLowerCase().includes(q);
+            return matchesStatus && matchesProject && matchesQuery;
+        });
+
+        tbody.innerHTML = "";
+        if (filtered.length === 0) {
+            tasksEmpty.style.display = "block";
+            return;
+        }
+        tasksEmpty.style.display = "none";
+
+        for (const t of filtered) {
+            const tr = document.createElement("tr");
+            const stClass = `st-${t.status || "todo"}`;
+            tr.innerHTML = `
+          <td>#${t.id}</td>
+          <td><strong>${escapeHtml(t.title)}</strong></td>
+          <td>${escapeHtml(getProjectName(t.project_id))}</td>
+          <td><span class="status-badge ${stClass}">${escapeHtml(t.status || "todo")}</span></td>
+          <td>
+            <div class="row-actions">
+              <button class="btn-secondary btn-sm" data-action="edit" data-id="${t.id}">Edit</button>
+              <button class="btn-danger btn-sm" data-action="delete" data-id="${t.id}">Delete</button>
+            </div>
+          </td>
+        `;
+            tbody.appendChild(tr);
+        }
+    }
+
+    async function fetchProjects() {
+        try {
+            const res = await fetch(PROJECTS_API, { headers: getAuthHeaders() });
+            if (!res.ok) {
+                const msg = await res.text();
+                showBanner("error", `Failed to load projects (${res.status}): ${msg}`);
+                return;
+            }
+            projects = await res.json();
+            syncProjectSelectors();
+            renderProjects();
+            renderTasks();
+        } catch (err) {
+            showBanner("error", `Network error loading projects: ${err.message}`);
+        }
+    }
+
+    async function fetchTasks() {
+        try {
+            const res = await fetch(TASKS_API, { headers: getAuthHeaders() });
+            if (!res.ok) {
+                const msg = await res.text();
+                showBanner("error", `Failed to load tasks (${res.status}): ${msg}`);
+                return;
+            }
+            tasks = await res.json();
+            renderTasks();
+        } catch (err) {
+            showBanner("error", `Network error loading tasks: ${err.message}`);
+        }
+    }
+
+    function openTaskForm(task = null) {
+        projectPanel.classList.remove("open");
+        taskPanel.classList.add("open");
+        if (task) {
+            taskFormHeading.textContent = `Edit Task #${task.id}`;
+            taskIdInput.value = task.id;
+            titleInput.value = task.title;
+            taskProjectSelect.value = String(task.project_id ?? 1);
+            statusInput.value = task.status ?? "todo";
+        } else {
+            taskFormHeading.textContent = "New Task";
+            taskIdInput.value = "";
+            taskForm.reset();
+            if (projectFilter.value !== "all" && [...taskProjectSelect.options].some((o) => o.value === projectFilter.value)) {
+                taskProjectSelect.value = projectFilter.value;
+            }
+            statusInput.value = "todo";
+        }
+        titleInput.focus();
+    }
+
+    function closeTaskForm() {
+        taskPanel.classList.remove("open");
+        taskForm.reset();
+        taskIdInput.value = "";
+    }
+
+    projectForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const userId = getCurrentUserId();
+        const payload = {
+            ...(userId ? { actor_user_id: userId } : {}),
+            title: document.getElementById("project-title").value.trim(),
+            description: document.getElementById("project-desc").value.trim()
+        };
+        if (!payload.title) return;
+
+        const res = await fetch(PROJECTS_API, {
+            method: "POST",
+            headers: getAuthHeaders(),
+            body: JSON.stringify(payload)
+        });
+
+        const text = await res.text();
+        if (!res.ok) {
+            showBanner("error", `Create project failed (${res.status}): ${text}`);
+            return;
+        }
+
+        const created = JSON.parse(text);
+        projectPanel.classList.remove("open");
+        projectForm.reset();
+        await fetchProjects();
+        taskProjectSelect.value = String(created.id);
+        showBanner("success", `Project #${created.id} ("${created.title}") saved to PostgreSQL.`);
+    });
+
+    taskForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = taskIdInput.value ? Number(taskIdInput.value) : null;
+        const userId = getCurrentUserId();
+        const payload = {
+            ...(userId ? { actor_user_id: userId } : {}),
+            title: titleInput.value.trim(),
+            project_id: Number(taskProjectSelect.value) || 1,
+            status: statusInput.value
+        };
+        if (!payload.title) return;
+
+        const url = id ? `${TASKS_API}/${id}` : TASKS_API;
+        const method = id ? "PUT" : "POST";
+        const res = await fetch(url, {
+            method,
+            headers: getAuthHeaders(),
+            body: JSON.stringify(payload)
+        });
+
+        const text = await res.text();
+        if (!res.ok) {
+            showBanner("error", `Task save failed (${res.status}): ${text}`);
+            return;
+        }
+
+        closeTaskForm();
+        showBanner("success", id ? `Task #${id} updated in PostgreSQL.` : "Task saved to PostgreSQL.");
+        await fetchTasks();
+    });
+
+    tbody.addEventListener("click", async (e) => {
+        const btn = e.target.closest("button[data-action]");
+        if (!btn) return;
+        const id = Number(btn.dataset.id);
+        const action = btn.dataset.action;
+
+        if (action === "edit") {
+            const task = tasks.find((t) => Number(t.id) === id);
+            if (task) openTaskForm(task);
+        } else if (action === "delete") {
+            const res = await fetch(`${TASKS_API}/${id}`, {
+                method: "DELETE",
+                headers: getAuthHeaders()
+            });
+            if (res.ok || res.status === 204) {
+                showBanner("success", `Deleted task #${id} from PostgreSQL.`);
+                await fetchTasks();
+            } else {
+                const msg = await res.text();
+                showBanner("error", `Delete task failed (${res.status}): ${msg}`);
+            }
+        }
+    });
+
+    document.getElementById("open-project-btn").addEventListener("click", () => {
+        taskPanel.classList.remove("open");
+        projectPanel.classList.add("open");
+        document.getElementById("project-title").focus();
+    });
+
+    document.getElementById("cancel-project-btn").addEventListener("click", () => {
+        projectPanel.classList.remove("open");
+        projectForm.reset();
+    });
+
+    document.getElementById("open-task-btn").addEventListener("click", () => openTaskForm(null));
+    document.getElementById("cancel-task-btn").addEventListener("click", closeTaskForm);
+    document.getElementById("refresh-projects-btn").addEventListener("click", fetchProjects);
+    document.getElementById("refresh-tasks-btn").addEventListener("click", fetchTasks);
+
+    searchInput.addEventListener("input", renderTasks);
+    statusFilter.addEventListener("change", renderTasks);
+    projectFilter.addEventListener("change", () => {
+        renderProjects();
+        renderTasks();
+    });
+
+    logoutBtn.addEventListener("click", () => {
+        localStorage.removeItem("ewt_token");
+        localStorage.removeItem("ewt_user");
+        renderSessionUi();
+        showBanner("info", "Signed out and cleared local session.");
+    });
+
+    renderSessionUi();
+    fetchProjects().then(fetchTasks);
+</script>
+<script src="/sidebar.js"></script>
+</body>
+</html>
