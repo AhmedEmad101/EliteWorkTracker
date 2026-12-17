@@ -40,6 +40,7 @@ async fn main() -> Result<(), DbError> {
         .route_service("/users", ServeFile::new("public/users.html"))
         .route_service("/roles", ServeFile::new("public/roles.html"))
         .route_service("/login", ServeFile::new("public/login.html"))
+        .route_service("/dashboard", ServeFile::new("public/dashboard.html"))
         // Auth & Users
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/users", get(list_users))

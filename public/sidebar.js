@@ -167,7 +167,7 @@
 
     const brandLink = document.createElement("a");
     brandLink.className = "ewt-brand";
-    brandLink.href = "/projects";
+    brandLink.href = "/dashboard";
     brandLink.innerHTML = `<span class="ewt-brand-dot"></span><span id="ewt-brand-text"></span>`;
 
     topBlock.appendChild(brandLink);
@@ -200,11 +200,45 @@
         document.getElementById("ewt-brand-text").textContent = i18n.t("brand");
         langBtn.textContent = `🌐 ${i18n.t("langToggle")}`;
 
+        const isAr = i18n.getLang() === "ar";
+        const dashboardLabel = i18n.t("dashboard") !== "dashboard"
+            ? i18n.t("dashboard")
+            : (isAr ? "لوحة التحكم" : "My Dashboard");
+        const dashboardMeta = i18n.t("dashboardMeta") !== "dashboardMeta"
+            ? i18n.t("dashboardMeta")
+            : (isAr ? "إحصائيات ورسوم بيانية" : "Charts & Analytics");
+
         const items = [
-            { href: "/projects", label: i18n.t("projects"), meta: i18n.t("projectsMeta"), match: (p) => p === "/" || p.startsWith("/projects") },
-            { href: "/tasks", label: i18n.t("tasks"), meta: i18n.t("tasksMeta"), match: (p) => p.startsWith("/tasks") },
-            { href: "/users", label: i18n.t("users"), meta: i18n.t("usersMeta"), match: (p) => p.startsWith("/users") },
-            { href: "/roles", label: i18n.t("roles"), meta: i18n.t("rolesMeta"), match: (p) => p.startsWith("/roles") }
+            {
+                href: "/dashboard",
+                label: dashboardLabel,
+                meta: dashboardMeta,
+                match: (p) => p.startsWith("/dashboard")
+            },
+            {
+                href: "/projects",
+                label: i18n.t("projects"),
+                meta: i18n.t("projectsMeta"),
+                match: (p) => p === "/" || p.startsWith("/projects")
+            },
+            {
+                href: "/tasks",
+                label: i18n.t("tasks"),
+                meta: i18n.t("tasksMeta"),
+                match: (p) => p.startsWith("/tasks")
+            },
+            {
+                href: "/users",
+                label: i18n.t("users"),
+                meta: i18n.t("usersMeta"),
+                match: (p) => p.startsWith("/users")
+            },
+            {
+                href: "/roles",
+                label: i18n.t("roles"),
+                meta: i18n.t("rolesMeta"),
+                match: (p) => p.startsWith("/roles")
+            }
         ];
 
         navEl.innerHTML = items

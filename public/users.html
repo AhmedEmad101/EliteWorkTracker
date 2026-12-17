@@ -4,78 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Team &amp; Hierarchy — EliteWorkTracker</title>
+    <link rel="stylesheet" href="/theme.css" />
     <style>
-        :root {
-            --bg: #0b1120;
-            --surface: #111827;
-            --surface-2: #1e293b;
-            --border: #283548;
-            --text: #f1f5f9;
-            --muted: #94a3b8;
-            --accent: #10b981;
-            --accent-hover: #059669;
-            --danger: #f87171;
-        }
-
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-
-        body {
-            min-height: 100vh;
-            font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
-            background: var(--bg);
-            color: var(--text);
-        }
-
-        header {
-            border-bottom: 1px solid var(--border);
-            background: var(--surface);
-            padding: 0.9rem 1.5rem;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 1rem;
-            flex-wrap: wrap;
-        }
-
-        .nav-links { display: flex; gap: 0.6rem; align-items: center; }
-
-        .btn {
-            font-family: inherit;
-            cursor: pointer;
-            border-radius: 8px;
-            font-weight: 600;
-            padding: 0.5rem 0.9rem;
-            font-size: 0.85rem;
-            text-decoration: none;
-            border: 1px solid var(--border);
-            background: var(--surface-2);
-            color: var(--text);
-            display: inline-flex;
-            align-items: center;
-        }
-
-        .btn-sm {
-            padding: 0.32rem 0.65rem;
-            font-size: 0.78rem;
-        }
-
-        .btn-primary {
-            background: var(--accent);
-            color: #052e16;
-            border: none;
-        }
-
-        .btn-primary:hover { background: var(--accent-hover); color: #ecfdf5; }
-
-        main { max-width: 1120px; margin: 0 auto; padding: 1.75rem 1.25rem 3rem; }
-
-        .panel {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 14px;
-            padding: 1.3rem;
-            margin-bottom: 1.25rem;
-        }
+        h2 { font-size: 1.1rem; margin-bottom: 0.75rem; }
 
         .bulk-bar {
             display: flex;
@@ -92,21 +23,28 @@
             background: var(--surface-2);
             color: var(--text);
             font-size: 0.88rem;
+            font-family: inherit;
             min-width: 220px;
         }
+        select:focus { outline: none; border-color: var(--accent); }
 
         .table-wrap { overflow-x: auto; }
 
         table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
 
         th, td {
-            text-align: left;
+            text-align: start;
             padding: 0.7rem;
             border-bottom: 1px solid var(--border);
             vertical-align: top;
         }
 
-        th { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; }
+        th {
+            color: var(--muted);
+            font-size: 0.76rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
 
         .role-checks {
             display: flex;
@@ -126,60 +64,47 @@
             border-radius: 999px;
             cursor: pointer;
         }
-
-        .banner {
-            padding: 0.7rem 0.9rem;
-            border-radius: 8px;
-            margin-bottom: 1rem;
-            font-size: 0.85rem;
-            display: none;
-        }
-
-        .banner.ok { display: block; background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.4); color: #a7f3d0; }
-        .banner.err { display: block; background: rgba(248,113,113,0.14); border: 1px solid rgba(248,113,113,0.4); color: #fecaca; }
+        .role-chip input[type="checkbox"] { accent-color: var(--accent); }
     </style>
 </head>
 <body>
-<header>
-    <strong>EliteWorkTracker — Users &amp; Manager Hierarchy</strong>
-    <div class="nav-links">
-        <a class="btn" href="/">Projects &amp; Tasks</a>
-        <a class="btn" href="/roles">Roles &amp; Permissions</a>
-        <a class="btn" href="/login">Login</a>
+<div id="banner" class="banner" role="status"></div>
+
+<section class="panel">
+    <h2 id="bulk-heading">Bulk Assign Manager</h2>
+    <div class="bulk-bar">
+        <select id="manager-select">
+            <option value="">-- Unassign Manager (Top-Level) --</option>
+        </select>
+        <button id="apply-bulk-btn" class="btn-primary" type="button">Apply to Selected Users</button>
+        <span id="selected-count" style="color: var(--muted); font-size: 0.85rem;">0 selected</span>
     </div>
-</header>
 
-<main>
-    <div id="banner" class="banner"></div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr>
+                <th><input id="select-all" type="checkbox" /></th>
+                <th>ID</th>
+                <th id="th-user">User</th>
+                <th id="th-roles">Roles &amp; Assignment</th>
+                <th id="th-manager">Reports To (Manager)</th>
+            </tr>
+            </thead>
+            <tbody id="users-tbody"></tbody>
+        </table>
+    </div>
+</section>
 
-    <section class="panel">
-        <h2 style="font-size: 1.1rem; margin-bottom: 0.75rem;">Bulk Assign Manager</h2>
-        <div class="bulk-bar">
-            <select id="manager-select">
-                <option value="">-- Unassign Manager (Top-Level) --</option>
-            </select>
-            <button id="apply-bulk-btn" class="btn btn-primary" type="button">Apply to Selected Users</button>
-            <span id="selected-count" style="color: var(--muted); font-size: 0.85rem;">0 selected</span>
-        </div>
-
-        <div class="table-wrap">
-            <table>
-                <thead>
-                <tr>
-                    <th><input id="select-all" type="checkbox" /></th>
-                    <th>ID</th>
-                    <th>User</th>
-                    <th>Roles &amp; Assignment</th>
-                    <th>Reports To (Manager)</th>
-                </tr>
-                </thead>
-                <tbody id="users-tbody"></tbody>
-            </table>
-        </div>
-    </section>
-</main>
-
+<script src="/i18n.js"></script>
+<script src="/enums.js"></script>
+<script src="/partials/header.js"></script>
+<script src="/partials/footer.js"></script>
+<script src="/layout.js"></script>
 <script>
+    const i18n = window.EwtI18n;
+    const isAr = () => i18n.getLang() === "ar";
+
     const tbody = document.getElementById("users-tbody");
     const managerSelect = document.getElementById("manager-select");
     const selectAll = document.getElementById("select-all");
@@ -194,6 +119,14 @@
         banner.textContent = msg;
     }
 
+    function escapeHtml(str) {
+        return String(str ?? "")
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;");
+    }
+
     function getHeaders() {
         const token = localStorage.getItem("ewt_token");
         const h = { "Content-Type": "application/json" };
@@ -203,12 +136,12 @@
 
     function updateSelectedCount() {
         const count = document.querySelectorAll(".row-check:checked").length;
-        selectedCount.textContent = `${count} selected`;
+        selectedCount.textContent = isAr() ? `تم تحديد ${count}` : `${count} selected`;
     }
 
     function populateManagerOptions() {
         const current = managerSelect.value;
-        managerSelect.innerHTML = `<option value="">-- Unassign Manager (Top-Level) --</option>`;
+        managerSelect.innerHTML = `<option value="">${isAr() ? "-- إلغاء المدير (المستوى الأعلى) --" : "-- Unassign Manager (Top-Level) --"}</option>`;
         for (const u of users) {
             const opt = document.createElement("option");
             opt.value = String(u.id);
@@ -218,6 +151,16 @@
         if ([...managerSelect.options].some((o) => o.value === current)) {
             managerSelect.value = current;
         }
+    }
+
+    function renderLocaleText() {
+        document.getElementById("bulk-heading").textContent = isAr() ? "إسناد مدير بشكل جماعي" : "Bulk Assign Manager";
+        document.getElementById("apply-bulk-btn").textContent = isAr() ? "تطبيق على المستخدمين المحددين" : "Apply to Selected Users";
+        document.getElementById("th-user").textContent = isAr() ? "المستخدم" : "User";
+        document.getElementById("th-roles").textContent = isAr() ? "الأدوار والصلاحيات" : "Roles & Assignment";
+        document.getElementById("th-manager").textContent = isAr() ? "المدير المباشر" : "Reports To (Manager)";
+        populateManagerOptions();
+        updateSelectedCount();
     }
 
     function renderUsers() {
@@ -233,28 +176,28 @@
                     const checked = userRoleSet.has(roleName) ? "checked" : "";
                     return `
               <label class="role-chip">
-                <input type="checkbox" class="user-role-check" data-user-id="${u.id}" value="${roleName}" ${checked} />
-                <span>${roleName}</span>
+                <input type="checkbox" class="user-role-check" data-user-id="${u.id}" value="${escapeHtml(roleName)}" ${checked} />
+                <span>${escapeHtml(roleName)}</span>
               </label>
             `;
                 })
                 .join("");
 
             const mgrText = u.manager_id
-                ? `${u.manager_name || "User"} (#${u.manager_id})`
-                : `<span style="color:var(--muted)">None</span>`;
+                ? `${escapeHtml(u.manager_name || "User")} (#${u.manager_id})`
+                : `<span style="color:var(--muted)">${isAr() ? "لا يوجد" : "None"}</span>`;
 
             const tr = document.createElement("tr");
             tr.innerHTML = `
           <td><input class="row-check" type="checkbox" value="${u.id}" /></td>
           <td>#${u.id}</td>
           <td>
-            <strong>${u.name}</strong>
-            <div style="color:var(--muted);font-size:0.8rem;">${u.email}</div>
+            <strong>${escapeHtml(u.name)}</strong>
+            <div style="color:var(--muted);font-size:0.8rem;">${escapeHtml(u.email)}</div>
           </td>
           <td>
             <div class="role-checks">${checksHtml}</div>
-            <button class="btn btn-sm save-roles-btn" type="button" data-user-id="${u.id}">Save Roles</button>
+            <button class="btn-secondary btn-sm save-roles-btn" type="button" data-user-id="${u.id}">${isAr() ? "حفظ الأدوار" : "Save Roles"}</button>
           </td>
           <td>${mgrText}</td>
         `;
@@ -281,15 +224,13 @@
             if (res.ok) {
                 availableRoles = await res.json();
             }
-        } catch {
-            // Fallback to default roles if /api/v1/roles isn't wired yet
-        }
+        } catch {}
     }
 
     async function loadUsers() {
         const res = await fetch("/api/v1/users", { headers: getHeaders() });
         if (!res.ok) {
-            showBanner("err", `Failed to load users (${res.status}): ${await res.text()}`);
+            showBanner("error", `Failed to load users (${res.status}): ${await res.text()}`);
             return;
         }
         users = await res.json();
@@ -305,7 +246,7 @@
     document.getElementById("apply-bulk-btn").addEventListener("click", async () => {
         const userIds = [...document.querySelectorAll(".row-check:checked")].map((cb) => Number(cb.value));
         if (userIds.length === 0) {
-            showBanner("err", "Select at least one user first.");
+            showBanner("error", isAr() ? "اختر مستخدماً واحداً على الأقل." : "Select at least one user first.");
             return;
         }
         const managerId = managerSelect.value ? Number(managerSelect.value) : null;
@@ -318,12 +259,12 @@
 
         const text = await res.text();
         if (!res.ok) {
-            showBanner("err", `Bulk assign failed (${res.status}): ${text}`);
+            showBanner("error", `Bulk assign failed (${res.status}): ${text}`);
             return;
         }
 
         const data = JSON.parse(text);
-        showBanner("ok", `Updated manager for ${data.updated_count} user(s).`);
+        showBanner("ok", isAr() ? `تم تحديث المدير لـ ${data.updated_count} مستخدم.` : `Updated manager for ${data.updated_count} user(s).`);
         await loadUsers();
     });
 
@@ -338,12 +279,18 @@
             showBanner("err", `Role update failed (${res.status}): ${text}`);
             return;
         }
-        showBanner("ok", `Updated roles for user #${userId}.`);
+        showBanner("ok", isAr() ? `تم تحديث أدوار المستخدم #${userId}.` : `Updated roles for user #${userId}.`);
         await loadUsers();
     }
 
+    window.EwtLayout.initLayout({
+        subtitle: isAr()
+            ? "إدارة الهيكل الإداري، إسناد المديرين بشكل جماعي، وتعيين أدوار المستخدمين."
+            : "Manage reporting hierarchy, bulk manager assignments & user roles."
+    });
+
+    renderLocaleText();
     loadRoles().then(loadUsers);
 </script>
-<script src="/sidebar.js"></script>
 </body>
 </html>

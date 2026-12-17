@@ -1,76 +1,100 @@
+
 (() => {
-    const dict = {
+    "use strict";
+
+    const STORAGE_KEY = "ewt_lang";
+
+    const translations = {
         en: {
             brand: "EliteWorkTracker",
+
             projects: "Projects",
-            projectsMeta: "Sites & Workstreams",
+            projectsMeta: "Project Management",
+
             tasks: "Tasks",
-            tasksMeta: "Follow-Up & Proof",
-            users: "Users & Hierarchy",
-            usersMeta: "Team & Bulk Manager",
-            roles: "Roles & Permissions",
-            rolesMeta: "Module CRUD Matrix",
+            tasksMeta: "Task Management",
+
+            users: "Users",
+            usersMeta: "User Management",
+
+            roles: "Roles",
+            rolesMeta: "Roles & Permissions",
+
+            langToggle: "العربية",
             logout: "Logout",
             signIn: "Sign In",
-            langToggle: "العربية",
-            hi: "Hi",
-            guest: "Guest",
-            newProject: "+ New Project",
-            newTask: "+ New Task",
-            submitProof: "Submit Proof",
-            approveClose: "Approve & Close",
-            rejectReopen: "Reject → In Progress",
-            notifications: "Manager Notifications"
+            newProject: "+ Create Project",
+
+            newTask: "+ Create Task",
+            dashboard: "My Dashboard",
+            dashboardMeta: "Charts & Analytics",
+            refresh: "Refresh",
+            search: "Search..."
         },
+
         ar: {
             brand: "إيليت وورك تراكر",
+
             projects: "المشاريع",
-            projectsMeta: "المواقع ومسارات العمل",
+            projectsMeta: "إدارة المشاريع",
+
             tasks: "المهام",
-            tasksMeta: "المتابعة وإثبات التنفيذ",
-            users: "المستخدمون والتسلسل",
-            usersMeta: "الفريق وتعيين المدير",
-            roles: "الأدوار والصلاحيات",
-            rolesMeta: "مصفوفة صلاحيات الوحدات",
+            tasksMeta: "إدارة المهام",
+
+            users: "المستخدمون",
+            usersMeta: "إدارة المستخدمين",
+
+            roles: "الأدوار",
+            rolesMeta: "الأدوار والصلاحيات",
+
+            langToggle: "English",
             logout: "تسجيل الخروج",
             signIn: "تسجيل الدخول",
-            langToggle: "English",
-            hi: "مرحباً",
-            guest: "زائر",
-            newProject: "+ مشروع جديد",
-            newTask: "+ مهمة جديدة",
-            submitProof: "إرسال إثبات الإنجاز",
-            approveClose: "اعتماد وإغلاق المهمة",
-            rejectReopen: "رفض ← قيد التنفيذ",
-            notifications: "إشعارات المدير المباشر"
+            newProject: "+ إنشاء مشروع",
+
+            newTask: "+ إنشاء مهمة",
+            dashboard: "لوحة التحكم",
+            dashboardMeta: "الرسوم البيانية والتحليلات",
+            refresh: "تحديث",
+            search: "بحث..."
         }
     };
 
     function getLang() {
-        return localStorage.getItem("ewt_lang") === "ar" ? "ar" : "en";
-    }
+        const saved = localStorage.getItem(STORAGE_KEY);
 
-    function applyDirection(lang) {
-        document.documentElement.lang = lang;
-        document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+        return saved === "ar" ? "ar" : "en";
     }
 
     function t(key) {
         const lang = getLang();
-        return dict[lang]?.[key] ?? dict.en[key] ?? key;
-    }
 
-    function setLang(nextLang) {
-        const lang = nextLang === "ar" ? "ar" : "en";
-        localStorage.setItem("ewt_lang", lang);
-        applyDirection(lang);
-        window.dispatchEvent(new CustomEvent("ewt:lang-change", { detail: { lang } }));
+        return translations[lang][key]
+            ?? translations.en[key]
+            ?? key;
     }
 
     function toggleLang() {
-        setLang(getLang() === "en" ? "ar" : "en");
+        const nextLang = getLang() === "en" ? "ar" : "en";
+
+        localStorage.setItem(STORAGE_KEY, nextLang);
+
+        return nextLang;
     }
 
-    applyDirection(getLang());
-    window.EwtI18n = { t, getLang, setLang, toggleLang };
+    function applyDirection(lang = getLang()) {
+        const direction = lang === "ar" ? "rtl" : "ltr";
+
+        document.documentElement.lang = lang;
+        document.documentElement.dir = direction;
+        document.body.dir = direction;
+    }
+
+    window.EwtI18n = Object.freeze({
+        t,
+        getLang,
+        toggleLang,
+        applyDirection
+    });
+
 })();

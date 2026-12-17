@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Dashboard — EliteWorkTracker</title>
+    <link rel="stylesheet" href="/theme.css" />
+    <style>
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+            gap: 0.9rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .kpi-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1rem 1.1rem;
+        }
+
+        .kpi-label {
+            font-size: 0.78rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .kpi-value {
+            font-size: 1.65rem;
+            font-weight: 700;
+            margin-top: 0.25rem;
+            color: #a7f3d0;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.15rem;
+        }
+
+        @media (max-width: 900px) {
+            .charts-grid { grid-template-columns: 1fr; }
+        }
+
+        .chart-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 1.15rem;
+            box-shadow: 0 14px 35px rgba(0, 0, 0, 0.25);
+        }
+
+        .chart-title {
+            font-size: 0.98rem;
+            font-weight: 700;
+            margin-bottom: 0.2rem;
+        }
+
+        .chart-sub {
+            font-size: 0.78rem;
+            color: var(--muted);
+            margin-bottom: 0.85rem;
+        }
+
+        .chart-box {
+            position: relative;
+            height: 260px;
+            width: 100%;
+        }
+
+        canvas.plot-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+    </style>
+</head>
+<body>
+<div id="status-banner" class="banner" role="status"></div>
+
+<section class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label" id="kpi-projects-lbl">Total Projects</div>
+        <div class="kpi-value" id="kpi-projects">0</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label" id="kpi-tasks-lbl">Total Tasks</div>
+        <div class="kpi-value" id="kpi-tasks">0</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label" id="kpi-review-lbl">Pending Review</div>
+        <div class="kpi-value" id="kpi-review" style="color: var(--warn);">0</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label" id="kpi-closed-lbl">Closed Tasks</div>
+        <div class="kpi-value" id="kpi-closed">0</div>
+    </div>
+</section>
+
+<section class="charts-grid">
+    <div class="chart-card">
+        <div class="chart-title" id="t-bar">Tasks per Project (Bar Chart)</div>
+        <div class="chart-sub" id="s-bar">Count of tasks assigned to each project</div>
+        <div class="chart-box"><canvas id="barChart" class="plot-canvas"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <div class="chart-title" id="t-line">Cumulative Task Volume (Line Chart)</div>
+        <div class="chart-sub" id="s-line">Running task count across ordered task records</div>
+        <div class="chart-box"><canvas id="lineChart" class="plot-canvas"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <div class="chart-title" id="t-hist">Task Title Length Distribution (Histogram)</div>
+        <div class="chart-sub" id="s-hist">Frequency distribution of character lengths across tasks</div>
+        <div class="chart-box"><canvas id="histChart" class="plot-canvas"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <div class="chart-title" id="t-donut">Tasks by Status (Donut Chart)</div>
+        <div class="chart-sub" id="s-donut">Share of To Do, In Progress, Pending Review &amp; Closed</div>
+        <div class="chart-box"><canvas id="donutChart" class="plot-canvas"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <div class="chart-title" id="t-box">Task ID Spread per Project (Box Plot)</div>
+        <div class="chart-sub" id="s-box">Min, Q1, Median, Q3, and Max task IDs by project</div>
+        <div class="chart-box"><canvas id="boxChart" class="plot-canvas"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <div class="chart-title" id="t-scatter">Project vs. Task Index (Scatter Plot)</div>
+        <div class="chart-sub" id="s-scatter">Each point maps a task across project ID and workflow stage</div>
+        <div class="chart-box"><canvas id="scatterChart" class="plot-canvas"></canvas></div>
+    </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="/i18n.js"></script>
+<script src="/enums.js"></script>
+<script src="/partials/header.js"></script>
+<script src="/partials/footer.js"></script>
+<script src="/layout.js"></script>
+<script>
+    const i18n = window.EwtI18n;
+    const isAr = () => i18n.getLang() === "ar";
+    const banner = document.getElementById("status-banner");
+    const charts = {};
+
+    function showBanner(kind, text) {
+        banner.className = `banner ${kind}`;
+        banner.textContent = text;
+    }
+
+    function getHeaders() {
+        const token = localStorage.getItem("ewt_token");
+        const headers = { "Content-Type": "application/json" };
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        return headers;
+    }
+
+    function quantile(sorted, q) {
+        if (!sorted.length) return 0;
+        const pos = (sorted.length - 1) * q;
+        const base = Math.floor(pos);
+        const rest = pos - base;
+        return sorted[base + 1] !== undefined
+            ? sorted[base] + rest * (sorted[base + 1] - sorted[base])
+            : sorted[base];
+    }
+
+    function renderBarChart(projects, tasks) {
+        const counts = new Map();
+        for (const p of projects) counts.set(Number(p.id), 0);
+        for (const t of tasks) {
+            const pid = Number(t.project_id);
+            counts.set(pid, (counts.get(pid) || 0) + 1);
+        }
+
+        const labels = projects.length
+            ? projects.map((p) => `#${p.id} ${p.title}`)
+            : [...counts.keys()].map((id) => `Project #${id}`);
+        const values = projects.length
+            ? projects.map((p) => counts.get(Number(p.id)) || 0)
+            : [...counts.values()];
+
+        charts.bar?.destroy();
+        charts.bar = new Chart(document.getElementById("barChart"), {
+            type: "bar",
+            data: {
+                labels,
+                datasets: [{
+                    label: isAr() ? "عدد المهام" : "Tasks",
+                    data: values,
+                    backgroundColor: "rgba(16, 185, 129, 0.65)",
+                    borderColor: "#10b981",
+                    borderWidth: 1,
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.12)" } },
+                    y: { beginAtZero: true, ticks: { color: "#94a3b8", precision: 0 }, grid: { color: "rgba(148,163,184,0.12)" } }
+                }
+            }
+        });
+    }
+
+    function renderLineChart(tasks) {
+        const sorted = [...tasks].sort((a, b) => Number(a.id) - Number(b.id));
+        const labels = sorted.map((t) => `#${t.id}`);
+        const cumulative = sorted.map((_, idx) => idx + 1);
+
+        charts.line?.destroy();
+        charts.line = new Chart(document.getElementById("lineChart"), {
+            type: "line",
+            data: {
+                labels,
+                datasets: [{
+                    label: isAr() ? "إجمالي المهام التراكمي" : "Cumulative Tasks",
+                    data: cumulative,
+                    borderColor: "#38bdf8",
+                    backgroundColor: "rgba(56, 189, 248, 0.16)",
+                    fill: true,
+                    tension: 0.25
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: "#cbd5e1" } } },
+                scales: {
+                    x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.12)" } },
+                    y: { beginAtZero: true, ticks: { color: "#94a3b8", precision: 0 }, grid: { color: "rgba(148,163,184,0.12)" } }
+                }
+            }
+        });
+    }
+
+    function renderHistogram(tasks) {
+        const lengths = tasks.map((t) => (t.title || "").length);
+        const bins = [0, 10, 20, 30, 40, 60];
+        const labels = [];
+        const counts = [];
+
+        for (let i = 0; i < bins.length; i++) {
+            const start = bins[i];
+            const end = bins[i + 1];
+            labels.push(end ? `${start}-${end}` : `${start}+`);
+            counts.push(
+                lengths.filter((len) => (end ? len >= start && len < end : len >= start)).length
+            );
+        }
+
+        charts.hist?.destroy();
+        charts.hist = new Chart(document.getElementById("histChart"), {
+            type: "bar",
+            data: {
+                labels,
+                datasets: [{
+                    label: isAr() ? "عدد المهام" : "Task Count",
+                    data: counts,
+                    backgroundColor: "rgba(167, 243, 208, 0.55)",
+                    borderColor: "#34d399",
+                    borderWidth: 1,
+                    barPercentage: 1.0,
+                    categoryPercentage: 1.0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
+                    y: { beginAtZero: true, ticks: { color: "#94a3b8", precision: 0 }, grid: { color: "rgba(148,163,184,0.12)" } }
+                }
+            }
+        });
+    }
+
+    function renderDonutChart(tasks) {
+        const statuses = ["todo", "in_progress", "pending_review", "closed"];
+        const statusLabels = isAr()
+            ? ["قيد الانتظار", "قيد التنفيذ", "بانتظار المراجعة", "مغلقة"]
+            : ["To Do", "In Progress", "Pending Review", "Closed"];
+        const counts = statuses.map((s) => tasks.filter((t) => (t.status || "todo") === s).length);
+
+        charts.donut?.destroy();
+        charts.donut = new Chart(document.getElementById("donutChart"), {
+            type: "doughnut",
+            data: {
+                labels: statusLabels,
+                datasets: [{
+                    data: counts,
+                    backgroundColor: ["#64748b", "#38bdf8", "#fbbf24", "#10b981"],
+                    borderColor: "#111827",
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1" } } }
+            }
+        });
+    }
+
+    function renderBoxPlot(projects, tasks) {
+        const canvas = document.getElementById("boxChart");
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = Math.max(300, rect.width * dpr);
+        canvas.height = Math.max(200, rect.height * dpr);
+        const ctx = canvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width || 420;
+        const h = rect.height || 260;
+        ctx.clearRect(0, 0, w, h);
+
+        const groups = (projects.length ? projects : [{ id: 1, title: "Default" }]).map((p) => {
+            const vals = tasks
+                .filter((t) => Number(t.project_id) === Number(p.id))
+                .map((t) => Number(t.id))
+                .sort((a, b) => a - b);
+            if (!vals.length) return { label: `#${p.id}`, empty: true };
+            return {
+                label: `#${p.id}`,
+                empty: false,
+                min: vals[0],
+                q1: quantile(vals, 0.25),
+                med: quantile(vals, 0.5),
+                q3: quantile(vals, 0.75),
+                max: vals[vals.length - 1]
+            };
+        });
+
+        const valid = groups.filter((g) => !g.empty);
+        if (!valid.length) {
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = "13px sans-serif";
+            ctx.fillText(isAr() ? "لا توجد بيانات كافية للرسم" : "No task data for box plot", 20, 40);
+            return;
+        }
+
+        const allNums = valid.flatMap((g) => [g.min, g.max]);
+        const minVal = Math.min(...allNums);
+        const maxVal = Math.max(...allNums);
+        const span = Math.max(1, maxVal - minVal);
+
+        const pad = { top: 20, right: 20, bottom: 34, left: 42 };
+        const plotW = w - pad.left - pad.right;
+        const plotH = h - pad.top - pad.bottom;
+        const yOf = (val) => pad.top + plotH - ((val - minVal) / span) * plotH;
+
+        ctx.strokeStyle = "rgba(148,163,184,0.18)";
+        ctx.beginPath();
+        ctx.moveTo(pad.left, pad.top);
+        ctx.lineTo(pad.left, pad.top + plotH);
+        ctx.lineTo(pad.left + plotW, pad.top + plotH);
+        ctx.stroke();
+
+        const step = plotW / groups.length;
+        groups.forEach((g, idx) => {
+            const cx = pad.left + step * idx + step / 2;
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = "11px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(g.label, cx, h - 12);
+
+            if (g.empty) return;
+            const yMin = yOf(g.min);
+            const yMax = yOf(g.max);
+            const yQ1 = yOf(g.q1);
+            const yQ3 = yOf(g.q3);
+            const yMed = yOf(g.med);
+            const boxW = Math.min(36, step * 0.45);
+
+            ctx.strokeStyle = "#cbd5e1";
+            ctx.beginPath();
+            ctx.moveTo(cx, yMin);
+            ctx.lineTo(cx, yMax);
+            ctx.stroke();
+
+            ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
+            ctx.strokeStyle = "#38bdf8";
+            ctx.fillRect(cx - boxW / 2, yQ3, boxW, Math.max(4, yQ1 - yQ3));
+            ctx.strokeRect(cx - boxW / 2, yQ3, boxW, Math.max(4, yQ1 - yQ3));
+
+            ctx.strokeStyle = "#10b981";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx - boxW / 2, yMed);
+            ctx.lineTo(cx + boxW / 2, yMed);
+            ctx.stroke();
+            ctx.lineWidth = 1;
+        });
+    }
+
+    function renderScatterPlot(tasks) {
+        const stageMap = { todo: 1, in_progress: 2, pending_review: 3, closed: 4 };
+        const points = tasks.map((t) => ({
+            x: Number(t.project_id) || 0,
+            y: stageMap[t.status || "todo"] || 1
+        }));
+
+        charts.scatter?.destroy();
+        charts.scatter = new Chart(document.getElementById("scatterChart"), {
+            type: "scatter",
+            data: {
+                datasets: [{
+                    label: isAr() ? "مهمة" : "Task",
+                    data: points,
+                    backgroundColor: "#10b981",
+                    pointRadius: 5
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: {
+                        title: { display: true, text: isAr() ? "رقم المشروع" : "Project ID", color: "#94a3b8" },
+                        ticks: { color: "#94a3b8", precision: 0 },
+                        grid: { color: "rgba(148,163,184,0.12)" }
+                    },
+                    y: {
+                        min: 0.5,
+                        max: 4.5,
+                        ticks: {
+                            color: "#94a3b8",
+                            stepSize: 1,
+                            callback: (v) => ({ 1: "Todo", 2: "In Progress", 3: "Review", 4: "Closed" }[v] || "")
+                        },
+                        grid: { color: "rgba(148,163,184,0.12)" }
+                    }
+                }
+            }
+        });
+    }
+
+    async function loadDashboard() {
+        try {
+            const [pRes, tRes] = await Promise.all([
+                fetch("/api/v1/projects", { headers: getHeaders() }),
+                fetch("/api/v1/tasks", { headers: getHeaders() })
+            ]);
+            const projects = pRes.ok ? await pRes.json() : [];
+            const tasks = tRes.ok ? await tRes.json() : [];
+
+            document.getElementById("kpi-projects").textContent = projects.length;
+            document.getElementById("kpi-tasks").textContent = tasks.length;
+            document.getElementById("kpi-review").textContent = tasks.filter((t) => t.status === "pending_review").length;
+            document.getElementById("kpi-closed").textContent = tasks.filter((t) => t.status === "closed").length;
+
+            renderBarChart(projects, tasks);
+            renderLineChart(tasks);
+            renderHistogram(tasks);
+            renderDonutChart(tasks);
+            renderBoxPlot(projects, tasks);
+            renderScatterPlot(tasks);
+        } catch (err) {
+            showBanner("error", `Dashboard load error: ${err.message}`);
+        }
+    }
+
+    window.EwtLayout.initLayout({
+        subtitle: isAr()
+            ? "تحليلات بصرية للمشاريع والمهام وحالات التنفيذ."
+            : "Visual analytics across projects, tasks, distributions, and workflow stages.",
+        primaryAction: {
+            id: "refresh-dash-btn",
+            label: isAr() ? "تحديث البيانات" : "Refresh Analytics",
+            onClick: loadDashboard
+        }
+    });
+
+    loadDashboard();
+</script>
+</body>
+</html>
